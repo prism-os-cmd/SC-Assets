@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <base href="https://cdn.jsdelivr.net/gh/prism-os-cmd/G-Assets@main/10minutestilldawn/">
+  <meta charset="utf-8">
+  <title>10 Minutes Till Dawn</title>
+  <link rel="shortcut icon" href="../../images/ico.ico" type="image/x-icon">
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; padding: 0; background: #000; }
+    #gameContainer { position: absolute; width: 100%; height: 100%; }
+    #gameContainer canvas { position: absolute; image-rendering: pixelated; }
+  </style>
+  <script src="Build/UnityLoader.js"></script>
+</head>
+<body>
+  <div id="gameContainer"></div>
+
+  <script>
+    function mergeFiles(fileParts) {
+      return new Promise((resolve, reject) => {
+        let buffers = [];
+        function fetchPart(i) {
+          if (i >= fileParts.length) {
+            resolve(new Blob(buffers));
+            return;
+          }
+          fetch(fileParts[i])
+            .then(r => r.arrayBuffer())
+            .then(data => {
+              buffers.push(data);
+              fetchPart(i + 1);
+            })
+            .catch(reject);
+        }
+        fetchPart(0);
+      });
+    }
+
+    function getParts(file, start, end) {
+      let arr = [];
+      for (let i = start; i <= end; i++) {
+        arr.push(file + ".part" + i);
+      }
+      return arr;
+    }
+
+    window.addEventListener("load", function () {
+      window.unityMergedFiles = {};
+
+      Promise.all([
+        mergeFiles(getParts("Build/10MinutesTillDawnWebGL.data.unityweb", 1, 2)),
+        mergeFiles(getParts("Build/10MinutesTillDawnWebGL.wasm.code.unityweb", 1, 2)),
+        mergeFiles(getParts("Build/10MinutesTillDawnWebGL.wasm.framework.unityweb", 1, 1))
+      ]).then(([dataBlob, wasmCodeBlob, wasmFrameworkBlob]) => {
+        window.unityMergedFiles['Build/10MinutesTillDawnWebGL.data.unityweb'] = URL.createObjectURL(dataBlob);
+        window.unityMergedFiles['Build/10MinutesTillDawnWebGL.wasm.code.unityweb'] = URL.createObjectURL(wasmCodeBlob);
+        window.unityMergedFiles['Build/10MinutesTillDawnWebGL.wasm.framework.unityweb'] = URL.createObjectURL(wasmFrameworkBlob);
+
+        function findMergedKey(requestUrl) {
+          try {
+            if (typeof requestUrl !== 'string') return null;
+            if (window.unityMergedFiles[requestUrl]) return requestUrl;
+            var resolved = new URL(requestUrl, window.location.href).pathname.replace(/^[\\/]+/, '');
+            if (window.unityMergedFiles[resolved]) return resolved;
+            var withBuild = 'Build/' + resolved.split('/').pop();
+            if (window.unityMergedFiles[withBuild]) return withBuild;
+          } catch (e) {}
+          return null;
+        }
+
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = function (url, ...args) {
+          const key = findMergedKey(url);
+          return originalFetch(key ? window.unityMergedFiles[key] : url, ...args);
+        };
+
+        const OriginalXHR = window.XMLHttpRequest;
+        window.XMLHttpRequest = function () {
+          const xhr = new OriginalXHR();
+          const originalOpen = xhr.open;
+          xhr.open = function (method, url, ...args) {
+            const key = findMergedKey(url);
+            return originalOpen.call(this, method, key ? window.unityMergedFiles[key] : url, ...args);
+          };
+          return xhr;
+        };
+
+        window.gameInstance = UnityLoader.instantiate("gameContainer", "Build/10MinutesTillDawnWebGL.json", {
+          onProgress: function () {}
+        });
+      })
+      .catch(err => console.error("Unity load failed:", err));
+    });
+  </script>
+</body>
+</html>
